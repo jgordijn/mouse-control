@@ -18,7 +18,7 @@ struct MainView: View {
                 VStack(spacing: 0) {
                     if model.controlsMac { emergency }
                     else { CameraView(model: model).frame(height: 175.5) }
-                    Gestures(phase: model.phase)
+                    Gestures(phase: model.phase, method: model.settings.clickMethod)
                 }
                 .frame(width: 312)
                 .background(.white)
@@ -75,7 +75,7 @@ struct MainView: View {
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
             }
             .buttonStyle(.plain)
-            .help("Stel de gevoeligheid in tijdens het oefenen")
+            .help("Kies je klikgebaar en stel de cursorsnelheid in tijdens het oefenen")
             .accessibilityLabel("Gevoeligheid")
             .disabled(model.controlsMac || model.source == .demo)
             .popover(isPresented: $tuning, arrowEdge: .bottom) {
@@ -166,26 +166,50 @@ private struct TuningView: View {
     let model: Controller
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 17) {
-            Text("Gevoeligheid").font(.headline)
-            slider("Klikken", low: "Stevige duw", high: "Lichte duw", key: \.sensitivity)
-            slider("Cursor", low: "Grote beweging", high: "Kleine beweging", key: \.range)
-            Text("Houd je pols in beeld. Wacht op ‘Klikpunt vast’ en duw kort naar de camera. Houd je duim los van je wijsvinger.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 15) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Klikgebaar").font(.headline)
+                Picker("Klikgebaar", selection: binding(\.clickMethod)) {
+                    Text("Vingertik").tag(GestureSettings.ClickMethod.middleTap)
+                    Text("Duwen").tag(GestureSettings.ClickMethod.push)
+                }.pickerStyle(.segmented).labelsHidden()
+                Text(model.settings.clickMethod == .middleTap
+                     ? "Houd je duim los. Wacht op ‘Klikpunt vast’. Tik met je duim tegen je middelvinger en laat los."
+                     : "Wacht op ‘Klikpunt vast’. Duw je wijsvinger kort naar de camera en trek hem terug.")
+                    .font(.callout).foregroundStyle(Color.secondaryInk).fixedSize(horizontal: false, vertical: true)
+            }
+            if model.settings.clickMethod == .middleTap {
+                slider("Tikafstand", low: "Dicht bij elkaar", high: "Meer ruimte", key: \.tapSensitivity)
+            } else {
+                slider("Duwafstand", low: "Stevige duw", high: "Lichte duw", key: \.sensitivity)
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Cursor").font(.headline)
+                Text("Beweeg langzaam om precies te richten. Beweeg snel om het scherm over te steken.")
+                    .font(.callout).foregroundStyle(Color.secondaryInk).fixedSize(horizontal: false, vertical: true)
+            }
+            slider("Fijn richten", low: "Langzamer", high: "Sneller", key: \.fineSpeed)
+            slider("Handbeweging", low: "Groot", high: "Klein", key: \.range)
+            Toggle("Toon klikring op de Mac", isOn: binding(\.showClickRing))
             Button("Herstel standaardwaarden") { model.configure(GestureSettings()) }
         }
-        .padding(20).frame(width: 300).tint(Color.teal)
+        .padding(20).frame(width: 320).tint(Color.teal).background(Color.paper)
+    }
+
+    private func binding<Value>(_ key: WritableKeyPath<GestureSettings, Value>) -> Binding<Value> {
+        Binding(get: { model.settings[keyPath: key] }, set: {
+            var value = model.settings
+            value[keyPath: key] = $0
+            model.configure(value)
+        })
     }
 
     private func slider(_ label: String, low: String, high: String, key: WritableKeyPath<GestureSettings, Double>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).fontWeight(.medium)
-            Slider(value: Binding(get: { model.settings[keyPath: key] }, set: {
-                var value = model.settings
-                value[keyPath: key] = $0
-                model.configure(value)
-            }), in: 0...1).accessibilityLabel(label)
-            HStack { Text(low); Spacer(); Text(high) }.font(.caption).foregroundStyle(.secondary)
+            Slider(value: binding(key), in: 0...1).accessibilityLabel(label)
+            HStack { Text(low); Spacer(); Text(high) }.font(.caption).foregroundStyle(Color.secondaryInk)
         }
     }
 }

@@ -8,6 +8,7 @@ package final class Mouse {
     private let send: (CGEvent) -> Void
     private let display: () -> CGRect
     private var held: CGPoint?
+    package private(set) var lastPosition: CGPoint?
     package var isDown: Bool { held != nil }
 
     package init(display: @escaping () -> CGRect = { CGDisplayBounds(CGMainDisplayID()) },
@@ -46,6 +47,7 @@ package final class Mouse {
         case .up:
             return release()
         }
+        lastPosition = point
         return true
     }
 

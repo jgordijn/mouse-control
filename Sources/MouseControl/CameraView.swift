@@ -33,7 +33,10 @@ struct CameraView: View {
                         .opacity(0.32)
                 }
                 if let hand = model.hand {
-                    Skeleton(hand: hand, live: model.source == .live)
+                    Skeleton(hand: hand, live: model.source == .live,
+                             middleClick: model.settings.clickMethod == .middleTap
+                                && ![.gripping, .dragging].contains(model.phase),
+                             locked: model.targetLocked)
                         .frame(width: width, height: height)
                         .scaleEffect(model.demoActive ? 1.65 : 1)
                 } else if model.source != .live {
@@ -80,6 +83,8 @@ struct CameraView: View {
 private struct Skeleton: View {
     let hand: Hand
     let live: Bool
+    var middleClick = false
+    var locked = false
 
     var body: some View {
         Canvas { context, size in
@@ -97,9 +102,15 @@ private struct Skeleton: View {
             context.stroke(path, with: .color(Color.ink.opacity(0.22)),
                            style: StrokeStyle(lineWidth: weight * 2.4, lineCap: .round))
             context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: weight, lineCap: .round))
+            if middleClick, locked, let thumb = hand.points[.thumbTip], let middle = hand.points[.middleTip] {
+                var contact = Path()
+                contact.move(to: pixel(thumb))
+                contact.addLine(to: pixel(middle))
+                context.stroke(contact, with: .color(.amber), style: StrokeStyle(lineWidth: weight, dash: [3, 2]))
+            }
             for (key, p) in hand.points {
-                let active = key == .indexTip || key == .thumbTip
-                let radius = active ? weight * 2.7 : weight * 1.25
+                let active = key == .thumbTip || key == (middleClick ? .middleTip : .indexTip)
+                let radius = active || key == .indexTip ? weight * 2.7 : weight * 1.25
                 let point = pixel(p)
                 let circle = Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius,
                                                     width: 2 * radius, height: 2 * radius))

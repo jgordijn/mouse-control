@@ -9,8 +9,8 @@ Bedien de cursor op het hoofdscherm van je Mac met één hand. De app start met 
 1. Open **Mouse Control** in je map **Programma’s**. Kies **Speel demo** om de gebaren zonder camera te bekijken.
 2. Kies je camera linksonder. De app kiest eerst de ingebouwde camera als die beschikbaar is.
 3. Kies **Start camera** en geef macOS toestemming voor de camera.
-4. Houd je hand en pols in beeld. Strek alleen je wijsvinger. Beweeg je vingertop binnen het gestippelde kader.
-5. Klik in het witte oefenvenster. Sleep daarna de bovenbalk naar het vak rechts. Gebruik de ronde pijl om opnieuw te oefenen.
+4. Houd je hand en pols in beeld. Strek alleen je wijsvinger. Houd je duim los van je andere vingers. Beweeg je vingertop binnen het gestippelde kader.
+5. Wijs naar **Klik hier**. Wacht op de groene ring. Tik met je duim tegen je middelvinger en laat los. Pak de bovenbalk met duim en wijsvinger en sleep het venster naar het vak rechts. Gebruik de ronde pijl om opnieuw te oefenen.
 6. Kies **Mac bedienen**. Volg de [stappen voor je versie van macOS](#toestemming-voor-de-systeemcursor).
 7. Open je hand en wijs dan naar de plek waar je de cursor wilt hebben.
 
@@ -39,27 +39,32 @@ Op macOS 27.0 tot en met 27.2 heet het paneel **Device Control and Data Access**
 | Doel | Wat je doet |
 | --- | --- |
 | Rust | Open je hand of haal je hand uit beeld. De cursor blijft staan. |
-| Bewegen | Strek je wijsvinger. Houd je middelvinger, ringvinger en pink gebogen. Beweeg je vingertop. |
-| Klikken | Wijs stil tot **Klikpunt vast** verschijnt. Duw je wijsvinger kort naar de camera en trek hem terug. Houd je duim los. De cursor blijft op het aangewezen punt staan tijdens de duw en het terugtrekken. |
+| Bewegen | Strek je wijsvinger. Houd je middelvinger, ringvinger en pink gebogen. Beweeg snel om het scherm over te steken. Beweeg langzaam om precies te richten. |
+| Klikken | Houd je wijsvinger stil en je duim los. Wacht op **Klikpunt vast**. Tik met je duim tegen je middelvinger. Houd je wijsvinger gestrekt. Laat je duim weer los. |
 | Slepen | Wijs naar de bovenbalk. Breng je duim en wijsvinger bij elkaar. Houd ze tegen elkaar terwijl je je hand beweegt. Doe ze uit elkaar om los te laten. |
+
+De groene ring geeft het vaste klikpunt aan. De ring wordt oranje bij de klik. De cursor blijft op het klikpunt als je wijsvinger tijdens het tikken iets verschuift. Houd je de vingers tegen elkaar, dan blijft het bij één klik. Haal ze uit elkaar voordat je weer tikt. Een grote beweging vóór het contact annuleert de tik.
 
 De app volgt de hand waarmee je als eerste wijst. Komt er een tweede hand in beeld, dan blijft de eerste hand de cursor bedienen. Bij twijfel pauzeert de app. Wil je van hand wisselen, haal dan de eerste hand uit beeld. Open de andere hand en wijs opnieuw.
 
-De demo gebruikt voorbeeldpunten van twee handen. De tweede hand verschijnt aan de rand van het beeld. De app gebruikt dezelfde handselectie en gebarenherkenning als bij de camera.
+De demo gebruikt het gekozen klikgebaar en de standaardgevoeligheid. Je ziet voorbeeldpunten van twee handen. De tweede hand verschijnt aan de rand van het beeld. De app gebruikt dezelfde handselectie en gebarenherkenning als bij de camera.
 
 ## Afstellen
 
-- **De klik blijft uit.** Houd de wijsvinger recht. Duw je hand een klein stukje mee naar de camera. Kies in de oefenstand het schuifregelaarsymbool rechtsboven. Schuif **Klikken** naar **Lichte duw**.
-- **De app klikt te snel.** Schuif **Klikken** naar **Stevige duw**. Houd je hand op dezelfde afstand als je alleen de cursor wilt bewegen.
-- **De schermrand is lastig te bereiken.** Schuif **Cursor** naar **Kleine beweging**.
-- **Het klikpunt moet iets opschuiven.** Beweeg je wijsvinger naar het nieuwe punt en houd hem daar even stil. De app herkent een aanhoudende beweging als een correctie.
+Kies **Oefenen**. Klik op de schuifregelaars rechtsboven om het [klikgebaar en de cursor in te stellen](assets/instellingen.png). Met **Herstel standaardwaarden** zet je de vingertik en de klikring weer aan en alle schuifregelaars in het midden.
+
+- **De klik blijft uit.** Laat de camera je duim en middelvinger zien. Houd ze eerst uit elkaar. Wacht op **Klikpunt vast**. Houd ze bij de tik kort tegen elkaar. Blijft de klik uit, schuif dan **Tikafstand** naar **Meer ruimte**.
+- **De app klikt te snel.** Schuif **Tikafstand** naar **Dicht bij elkaar**.
+- **De cursor schiet voorbij een kleine knop.** Schuif **Fijn richten** naar **Langzamer**. Beweeg langzaam tot de cursor op de knop staat. Houd je wijsvinger daar even stil.
+- **De schermrand is lastig te bereiken.** Schuif **Handbeweging** naar **Klein**. Dan is een kleinere beweging voldoende om het hele scherm te bereiken.
+- **Je wilt de ring verbergen.** Zet **Toon klikring op de Mac** uit. De ring blijft in het oefenvlak zichtbaar.
 - **De cursor stopt.** Houd je pols zichtbaar. Zorg voor licht op je hand en houd de vingers vrij van je gezicht. Open je hand en wijs opnieuw. Zie je geen camerabeeld, controleer dan **Privacy en beveiliging → Camera**.
 
-Een gewone webcam geeft een plat beeld. De app schat een duw uit de schijnbare lengte van de wijsvinger en de grootte van de hand. Een draai van je hand kan op een duw lijken. Probeer de gevoeligheid eerst in het oefenvlak.
+Wil je met de eerdere duwbeweging klikken, kies dan **Duwen**. Wacht op **Klikpunt vast**. Duw je wijsvinger kort naar de camera en trek hem terug. Stel **Duwafstand** in op een lichte of stevige duw. De app schat de diepte uit de schijnbare lengte van de wijsvinger en de grootte van de hand. Een draai van je hand kan op een duw lijken. Er is steeds één klikgebaar actief. Slepen werkt bij beide keuzes op dezelfde manier.
 
 ## Privacy en stopgedrag
 
-De app gebruikt AVFoundation, Apple Vision en Core Graphics op de Mac. Hij opent geen microfoon, slaat geen camerabeelden op en verstuurt ze niet. Alleen de twee gevoeligheidsinstellingen blijven bewaard.
+De app gebruikt AVFoundation, Apple Vision en Core Graphics op de Mac. Hij opent geen microfoon, slaat geen camerabeelden op en verstuurt ze niet. De app bewaart je klikgebaar, de vier schuifstanden en je keuze voor de klikring op deze Mac.
 
 Valt de hand die de cursor bedient kort weg, dan blijft de cursor staan. Blijft de hand weg, dan laat de app een sleepactie los. Als de beeldenstroom wegvalt, stopt de Mac-bediening. Je moet die daarna zelf opnieuw inschakelen. Sluiten of de Mac in de sluimerstand zetten stopt de camera.
 

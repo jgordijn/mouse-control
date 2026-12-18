@@ -18,6 +18,8 @@ final class Controller {
     private var handCount = 0
     private(set) var demoOtherHand: Hand?
     private(set) var targetLocked = false
+    private(set) var fineMovement = false
+    private(set) var needsSeparation = false
     private(set) var hand: Hand?
     private(set) var preview: CGImage?
     private(set) var practice = Practice()
@@ -37,6 +39,7 @@ final class Controller {
 
     private let camera = Camera()
     private let shortcut = StopShortcut()
+    private var clickRing: ClickRing?
     private var engine: GestureEngine
     private var tracker = HandTracker()
     private var generation = 0
@@ -49,8 +52,13 @@ final class Controller {
 
     init() {
         let defaults = UserDefaults.standard
-        let initial = GestureSettings(sensitivity: defaults.object(forKey: "sensitivity") as? Double ?? 0.5,
-                                      range: defaults.object(forKey: "range") as? Double ?? 0.5)
+        let method = defaults.string(forKey: "clickMethod").flatMap(GestureSettings.ClickMethod.init(rawValue:))
+        let initial = GestureSettings(clickMethod: method ?? .middleTap,
+                                      tapSensitivity: defaults.object(forKey: "tapSensitivity") as? Double ?? 0.5,
+                                      sensitivity: defaults.object(forKey: "sensitivity") as? Double ?? 0.5,
+                                      range: defaults.object(forKey: "range") as? Double ?? 0.5,
+                                      fineSpeed: defaults.object(forKey: "fineSpeed") as? Double ?? 0.5,
+                                      showClickRing: defaults.object(forKey: "showClickRing") as? Bool ?? true)
         settings = initial
         engine = GestureEngine(settings: initial)
         reloadDevices()
@@ -66,6 +74,10 @@ final class Controller {
         resetTracking()
         settings = value
         engine = GestureEngine(settings: value)
+        UserDefaults.standard.set(value.clickMethod.rawValue, forKey: "clickMethod")
+        UserDefaults.standard.set(value.tapSensitivity, forKey: "tapSensitivity")
+        UserDefaults.standard.set(value.fineSpeed, forKey: "fineSpeed")
+        UserDefaults.standard.set(value.showClickRing, forKey: "showClickRing")
         UserDefaults.standard.set(value.sensitivity, forKey: "sensitivity")
         UserDefaults.standard.set(value.range, forKey: "range")
     }
@@ -176,6 +188,7 @@ final class Controller {
         }
         resetTracking()
         mouse = Mouse()
+        if settings.showClickRing { clickRing = ClickRing() }
         awaitingRest = true
     }
 
@@ -190,6 +203,7 @@ final class Controller {
         resetTracking()
         mouse?.release()
         mouse = nil
+        clickRing = nil
         awaitingRest = false
         shortcut.unregister()
     }
@@ -212,14 +226,21 @@ final class Controller {
 
     private func route(_ output: GestureOutput) {
         phase = output.phase
-        progress = output.pushProgress
+        progress = output.clickProgress
         targetLocked = output.targetLocked
+        fineMovement = output.fineMovement
+        needsSeparation = output.needsSeparation
         for event in output.events {
             if let mouse, source == .live {
                 if !mouse.receive(event) { endControl(); return }
             } else {
                 practice.receive(event)
             }
+        }
+        if output.targetLocked, source == .live, hand != nil, let point = mouse?.lastPosition {
+            clickRing?.show(at: point, clicked: output.phase == .clicked)
+        } else {
+            clickRing?.hide()
         }
     }
 
@@ -235,7 +256,7 @@ final class Controller {
     func playDemo() {
         stop()
         practice = Practice()
-        engine = GestureEngine()
+        engine = GestureEngine(settings: GestureSettings(clickMethod: settings.clickMethod))
         source = .demo
         demoIndex = 0
         advanceDemo()
@@ -246,7 +267,7 @@ final class Controller {
         guard source == .demo else { return }
         let time = Double(demoIndex) / 30
         demoOtherHand = Demo.partialHand(at: time)
-        selectHand([demoOtherHand, Demo.hand(at: time)].compactMap { $0 }, at: time)
+        selectHand([demoOtherHand, Demo.hand(at: time, clickMethod: settings.clickMethod)].compactMap { $0 }, at: time)
         route(engine.step(hand, at: time))
         demoIndex += 1
         if time >= Demo.duration {
@@ -282,7 +303,14 @@ final class Controller {
         case .absent: return "Geen hand in beeld"
         case .resting: return "Hand in rust"
         case .aiming: return "Wijs even stil"
-        case .pointing: return targetLocked ? "Klikpunt vast" : "Aanwijzen"
+        case .pointing:
+            if targetLocked { return "Klikpunt vast" }
+            if settings.clickMethod == .middleTap, hand?.points[.middleTip] == nil {
+                return "Laat je middelvinger zien"
+            }
+            if needsSeparation { return "Houd je duim los" }
+            return fineMovement ? "Fijn richten" : "Aanwijzen"
+        case .tapping: return "Vingertik"
         case .pushing: return "Duwen"
         case .clicked: return "Geklikt"
         case .gripping: return "Knijpen"

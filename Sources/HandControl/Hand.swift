@@ -48,9 +48,11 @@ struct Pose {
     let palmWidth: Double
     let scale: Double
     let span: Double
+    let middleGap: Double?
     let reach: Double
     let straight: Bool
     let isolated: Bool
+    let outerFingersFolded: Bool
     let aspect: Double
 
     var pointing: Bool { isolated && straight && reach > 0.62 && span > 0.40 }
@@ -80,6 +82,7 @@ struct Pose {
         let ty = (thumb.y - base.y) / scale
         thumbOffset = CGPoint(x: tx * dx + ty * dy, y: tx * dy - ty * dx)
         span = thumb.distance(to: index) / scale
+        middleGap = hand.metric(.middleTip).map { thumb.distance(to: $0) / scale }
         reach = base.distance(to: index) / scale
 
         // A straight finger projects to an almost straight line even during a forward push.
@@ -96,6 +99,7 @@ struct Pose {
         // A missing fingertip is not evidence that the finger is folded.
         var folded = 0
         var extended = 0
+        var outer = 0
         for (mcp, pip, end) in [(Hand.Joint.middleMCP, Hand.Joint.middlePIP, Hand.Joint.middleTip),
                                  (.ringMCP, .ringPIP, .ringTip), (.littleMCP, .littlePIP, .littleTip)] {
             guard let root = hand.metric(mcp), let finger = hand.metric(end) else { continue }
@@ -105,9 +109,11 @@ struct Pose {
                 extended += 1
             } else if out < 0.30 * scale || (pastJoint ?? scale) <= 0.08 * scale {
                 folded += 1
+                if end != .middleTip { outer += 1 }
             }
         }
         isolated = folded >= 2 && extended == 0
+        outerFingersFolded = outer == 2
     }
 
     func tipDistance(to other: Pose) -> Double {

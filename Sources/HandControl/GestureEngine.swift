@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 package enum Phase: String, Sendable {
-    case absent, resting, aiming, pointing, pushing, clicked, gripping, dragging
+    case absent, resting, aiming, pointing, tapping, pushing, clicked, gripping, dragging
 }
 
 package struct PointerEvent: Equatable, Sendable {
@@ -19,18 +19,35 @@ package struct PointerEvent: Equatable, Sendable {
 package struct GestureOutput: Sendable {
     package let phase: Phase
     package let events: [PointerEvent]
-    package let pushProgress: Double
+    package let clickProgress: Double
     package let targetLocked: Bool
+    package let fineMovement: Bool
+    package let needsSeparation: Bool
 }
 
 package struct GestureSettings: Equatable, Sendable {
+    package enum ClickMethod: String, Sendable { case middleTap, push }
+
+    package var clickMethod: ClickMethod
+    package var tapSensitivity: Double
     package var sensitivity: Double
     package var range: Double
+    package var fineSpeed: Double
+    package var showClickRing: Bool
 
-    package init(sensitivity: Double = 0.5, range: Double = 0.5) {
+    package init(clickMethod: ClickMethod = .middleTap, tapSensitivity: Double = 0.5,
+                 sensitivity: Double = 0.5, range: Double = 0.5, fineSpeed: Double = 0.5,
+                 showClickRing: Bool = true) {
+        self.clickMethod = clickMethod
+        self.tapSensitivity = min(1, max(0, tapSensitivity))
         self.sensitivity = min(1, max(0, sensitivity))
         self.range = min(1, max(0, range))
+        self.fineSpeed = min(1, max(0, fineSpeed))
+        self.showClickRing = showClickRing
     }
+
+    var tapDistance: Double { 0.13 + tapSensitivity * 0.13 }
+    var releaseDistance: Double { tapDistance + 0.18 }
 
     /// Keep room for the wrist below the active region.
     package var region: CGRect {
@@ -64,6 +81,8 @@ package struct GestureEngine {
     private var lastPoint: Double?
     private var pointingSince: Double?
     private var pointer: CGPoint?
+    private var motion: CursorMotion?
+    private var tap = MiddleTap()
     private var aim: Aim?
     private var pushStart: Double?
     private var lastPush: Double?
@@ -71,6 +90,7 @@ package struct GestureEngine {
     private var clickedAt: Double?
     private var returnedAt: Double?
     private var pinchStart: Double?
+    private var pinchReference: Pose?
     private var hold: Hold?
     private var openingSince: Double?
     private var settings: GestureSettings
@@ -80,8 +100,12 @@ package struct GestureEngine {
     private func output(_ phase: Phase, _ event: PointerEvent.Kind? = nil, progress: Double = 0) -> GestureOutput {
         let events: [PointerEvent]
         if let event, let pointer { events = [PointerEvent(event, pointer)] } else { events = [] }
-        return GestureOutput(phase: phase, events: events, pushProgress: min(1, max(0, progress)),
-                             targetLocked: aim?.locked == true && [.pointing, .pushing, .clicked].contains(phase))
+        let locked = settings.clickMethod == .middleTap ? tap.locked : aim?.locked == true
+        return GestureOutput(phase: phase, events: events, clickProgress: min(1, max(0, progress)),
+                             targetLocked: locked && [.pointing, .tapping, .pushing, .clicked].contains(phase),
+                             fineMovement: !locked && phase == .pointing && motion?.fine == true,
+                             needsSeparation: settings.clickMethod == .middleTap && phase == .pointing
+                                && !locked && (lastPose?.middleGap ?? 1) < settings.releaseDistance)
     }
 
     @discardableResult
@@ -106,11 +130,12 @@ package struct GestureEngine {
                 return output(.dragging)
             }
             if pointer != nil, let lastSeen, time - lastSeen < 0.085 {
+                tap.interrupt()
                 pinchStart = nil
                 pushConfirmed = nil
                 returnedAt = nil
                 aim?.correctionSince = nil
-                return output(clickedAt == nil ? .pointing : .clicked)
+                return output(clickedAt == nil && !tap.held ? .pointing : .clicked)
             }
             return reset(idle)
         }
@@ -131,7 +156,8 @@ package struct GestureEngine {
             let region = settings.region
             let target = CGPoint(x: hold.position.x + (pose.grip.x - hold.grip.x) / region.width,
                                  y: hold.position.y + (pose.grip.y - hold.grip.y) / region.height)
-            return follow(target.clamped, dt: dt, dragging: true)
+            motion?.observe(target.clamped, dt: dt)
+            return follow(dragging: true)
         }
 
         guard let cursor = pointer else {
@@ -140,13 +166,22 @@ package struct GestureEngine {
             guard time - (pointingSince ?? time) >= 0.12 else { return output(.aiming) }
             let start = settings.map(pose.tip)
             pointer = start
-            aim = Aim(pose: pose, start: time)
+            motion = CursorMotion(input: start, cursor: start)
+            if settings.clickMethod == .middleTap {
+                _ = tap.step(pose, at: time, settings: settings)
+            } else {
+                aim = Aim(pose: pose, start: time)
+            }
             lastPoint = time
             return output(.pointing, .move)
         }
 
         // Once armed, a pinch is valid even if the remaining fingers unfold.
-        guard pose.isolated || pose.span < 0.42 else { return reset(.resting) }
+        guard pose.isolated || pose.span < 0.42 || tap.accepts(pose) else { return reset(.resting) }
+
+        let target = settings.map(pose.tip)
+        motion?.observe(target, dt: dt)
+        if tap.held { return trackTap(pose, at: time) }
 
         if let clickedAt, let aim {
             let returned = pose.pointing && pose.scale < aim.pose.scale * 1.07
@@ -163,21 +198,29 @@ package struct GestureEngine {
             // The finger can still be moving sideways at the end of the return.
             // Keep the click point until the same motion rules as before the push release it.
             self.aim = Aim(pose: pose, start: time, locked: true)
+            motion = CursorMotion(input: target, cursor: cursor)
             clearPush()
         }
 
-        // Pinching has priority over pushing. Only arm it from an active pointer.
-        let closing = pose.span < 0.42 || !pose.straight || (aim.map {
-            pose.span < $0.pose.span * 0.94 && pose.reach < $0.pose.reach * 0.975
-                && pose.thumbOffset.distance(to: $0.pose.thumbOffset) > 0.04
+        // A thumb–index pinch starts a drag. A thumb–middle tap keeps the index extended.
+        let reference = pinchReference ?? tap.reference ?? aim?.pose
+        let closing = pose.span < 0.42 || !pose.straight || (reference.map { base in
+            let towardMiddle = (base.middleGap ?? 0) - (pose.middleGap ?? 1)
+            let towardIndex = base.span - pose.span
+            return pose.span < base.span * 0.94 && pose.reach < base.reach * 0.975
+                && pose.thumbOffset.distance(to: base.thumbOffset) > 0.04
+                && (settings.clickMethod == .push || pose.span < 0.48 || towardIndex > towardMiddle)
         } ?? false)
         if closing {
             guard time - (lastPoint ?? time) <= 0.65 else { return reset(.resting) }
+            pinchReference = reference
+            tap.interrupt()
             clearPush()
             if pose.span < 0.22 {
                 if pinchStart == nil { pinchStart = time }
                 if time - (pinchStart ?? time) >= 0.055 {
                     hold = Hold(grip: pose.grip, position: cursor)
+                    motion = CursorMotion(input: cursor, cursor: cursor)
                     return output(.dragging, .down)
                 }
             } else {
@@ -186,14 +229,19 @@ package struct GestureEngine {
             return output(.gripping)
         }
         pinchStart = nil
+        pinchReference = nil
+        if settings.clickMethod == .middleTap { return trackTap(pose, at: time) }
 
-        let target = settings.map(pose.tip)
-        let distance = target.distance(to: cursor)
+        // After fine positioning the absolute fingertip and cursor can differ.
+        // Measure the change in hand position, never that intentional offset.
+        let distance = aim.map { target.distance(to: settings.map($0.pose.tip)) } ?? 0
         // The last position actually sent to the mouse becomes the click point. Do not
         // follow a small initial sideways motion while waiting for evidence of depth.
         if let reference = aim, !reference.locked, time - reference.start >= 0.14,
-           pose.tipDistance(to: reference.pose) < 0.065, distance < 0.005 {
+           pose.tipDistance(to: reference.pose) < 0.065,
+           target.distance(to: motion?.filtered ?? target) < 0.005 {
             aim?.locked = true
+            motion = CursorMotion(input: target, cursor: cursor)
         }
         if let started = pushStart, time - started > 0.52 {
             // A slow change of posture is a new reference distance, not a click.
@@ -239,7 +287,24 @@ package struct GestureEngine {
             self.aim = nil
         }
         if aim == nil { aim = Aim(pose: pose, start: time) }
-        return follow(target, dt: dt, dragging: false)
+        return follow()
+    }
+
+    private mutating func trackTap(_ pose: Pose, at time: Double) -> GestureOutput {
+        guard tap.held || tap.accepts(pose) else { return reset(.resting) }
+        lastPoint = time
+        switch tap.step(pose, at: time, settings: settings) {
+        case .follow: return follow()
+        case .freeze: return output(.pointing)
+        case .anchor:
+            if let pointer {
+                motion = CursorMotion(input: settings.map(tap.reference?.tip ?? pose.tip), cursor: pointer)
+            }
+            return output(.pointing)
+        case .closing(let progress): return output(.tapping, progress: progress)
+        case .click: return output(.clicked, .click, progress: 1)
+        case .held: return output(.clicked, progress: 1)
+        }
     }
 
     /// Two monocular cues: a straight index finger foreshortens, or the whole hand gets closer.
@@ -269,19 +334,14 @@ package struct GestureEngine {
         pushConfirmed = nil
     }
 
-    private mutating func follow(_ target: CGPoint, dt: Double, dragging: Bool) -> GestureOutput {
+    private mutating func follow(dragging: Bool = false) -> GestureOutput {
         let phase: Phase = dragging ? .dragging : .pointing
-        let previous = pointer ?? target
-        let distance = previous.distance(to: target)
-        let edgeX = target.x == 0 || target.x == 1
-        let edgeY = target.y == 0 || target.y == 1
-        guard distance > 0.003 || (edgeX && target.x != previous.x)
-                || (edgeY && target.y != previous.y) else { return output(phase) }
-        // Filter jitter near the target, but follow fast movements with little delay.
-        let tau = max(0.014, 0.078 / (1 + distance * 48))
-        var next = previous.lerp(to: target, fraction: 1 - exp(-dt / tau))
-        if edgeX { next.x = target.x }
-        if edgeY { next.y = target.y }
+        guard let previous = pointer, let next = motion?.advance(fineSpeed: settings.fineSpeed) else {
+            return output(phase)
+        }
+        guard previous.distance(to: next) > 0.00055
+                || ((next.x == 0 || next.x == 1) && next.x != previous.x)
+                || ((next.y == 0 || next.y == 1) && next.y != previous.y) else { return output(phase) }
         pointer = next
         return output(phase, dragging ? .drag : .move)
     }

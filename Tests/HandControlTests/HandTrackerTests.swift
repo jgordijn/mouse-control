@@ -27,7 +27,7 @@ private struct Session {
 }
 
 @Test func partialHandCannotTakeOrBlockControl() {
-    var session = Session()
+    var session = Session(engine: GestureEngine(settings: .init(clickMethod: .push)))
     var partial = sample(.left, x: 0.77, scale: 1.3)
     partial.points[.wrist] = nil
     session.feed([partial], count: 10)
@@ -100,7 +100,7 @@ private struct Session {
 }
 
 @Test func missingWristAsSecondHandEntersCannotUnlockClickPoint() {
-    var session = Session()
+    var session = Session(engine: GestureEngine(settings: .init(clickMethod: .push)))
     let other = sample(.right, x: 0.79)
     let main = sample(.left, x: 0.35)
     session.feed([main], count: 25)
@@ -119,7 +119,7 @@ private struct Session {
 
 @Test func unobservedHandCannotFinishAPushOrPinch() {
     for hand in [sample(.left, x: 0.3, push: 1), sample(.left, x: 0.3, pinch: 1)] {
-        var session = Session()
+        var session = Session(engine: GestureEngine(settings: .init(clickMethod: .push)))
         let target = sample(.left, x: 0.3)
         session.feed([target], count: 20)
         for _ in 0..<4 {

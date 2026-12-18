@@ -77,7 +77,7 @@ private struct Run {
 }
 
 @Test func fingerPushStaysOnTargetAndNeedsRetraction() {
-    var run = Run()
+    var run = Run(engine: GestureEngine(settings: .init(clickMethod: .push)))
     run.feed(pointing, 20)
     for i in 1...8 { run.feed(Demo.pose(at: center, push: Double(i) / 8)) }
     run.feed(Demo.pose(at: center, push: 1), 20)
@@ -90,7 +90,7 @@ private struct Run {
 }
 
 @Test func aForwardHandMotionCanClick() {
-    var run = Run()
+    var run = Run(engine: GestureEngine(settings: .init(clickMethod: .push)))
     run.feed(pointing, 20)
     for i in 1...10 { run.feed(Demo.pose(at: center, scale: 1 + Double(i) * 0.02)) }
     run.feed(Demo.pose(at: center, scale: 1.20), 8)
@@ -98,7 +98,7 @@ private struct Run {
 }
 
 @Test func smallJitterAndOneBadFrameCannotClick() {
-    var run = Run()
+    var run = Run(engine: GestureEngine(settings: .init(clickMethod: .push)))
     run.feed(pointing, 20)
     for i in 0..<90 {
         let jitter = sin(Double(i)) * 0.001
@@ -151,14 +151,14 @@ private struct Run {
     #expect(run.phase == .resting)
 }
 
-@Test(arguments: [12, 15, 24, 30, 60])
-func completeDemo(fps: Int) {
+@Test(arguments: [12, 15, 24, 30, 60], [GestureSettings.ClickMethod.middleTap, .push])
+func completeDemo(fps: Int, method: GestureSettings.ClickMethod) {
     var practice = Practice()
-    var engine = GestureEngine()
+    var engine = GestureEngine(settings: .init(clickMethod: method))
     var actions: [PointerEvent.Kind] = []
     for frame in 0...(Int(Demo.duration) * fps) {
         let t = Double(frame) / Double(fps)
-        let result = engine.step(Demo.hand(at: t), at: t)
+        let result = engine.step(Demo.hand(at: t, clickMethod: method), at: t)
         for event in result.events {
             practice.receive(event)
             if event.kind != .move && event.kind != .drag { actions.append(event.kind) }
@@ -176,7 +176,7 @@ func completeDemo(fps: Int) {
         hand.points[.thumbTip] = CGPoint(x: base.x - 0.016, y: base.y - 0.025)
         return hand
     }
-    var run = Run()
+    var run = Run(engine: GestureEngine(settings: .init(clickMethod: .push)))
     run.feed(tucked(0), 20)
     for i in 1...8 { run.feed(tucked(Double(i) / 8)) }
     run.feed(tucked(1), 5)
@@ -200,7 +200,7 @@ func realPinchTransitionFreezesTheTarget(fps: Int) {
 }
 
 @Test func sidewaysMotionWithSmallScaleChangesDoesNotStall() {
-    var run = Run()
+    var run = Run(engine: GestureEngine(settings: .init(clickMethod: .push, fineSpeed: 1)))
     run.feed(pointing, 20)
     for i in 1...16 {
         let target = CGPoint(x: 0.5 + 0.004 * Double(i), y: 0.5)
@@ -211,7 +211,7 @@ func realPinchTransitionFreezesTheTarget(fps: Int) {
 }
 
 @Test func aHoldAtNewDistanceCanResumePointing() {
-    var run = Run()
+    var run = Run(engine: GestureEngine(settings: .init(clickMethod: .push)))
     run.feed(pointing, 20)
     run.feed(Demo.pose(at: center, scale: 1.08), 18)
     #expect(run.phase == .pointing)
@@ -270,8 +270,8 @@ func reachesBothScreenEdges(range: Double) {
 }
 
 @Test func tuningChangesThePushThreshold() {
-    var low = Run(engine: GestureEngine(settings: GestureSettings(sensitivity: 0)))
-    var high = Run(engine: GestureEngine(settings: GestureSettings(sensitivity: 1)))
+    var low = Run(engine: GestureEngine(settings: GestureSettings(clickMethod: .push, sensitivity: 0)))
+    var high = Run(engine: GestureEngine(settings: GestureSettings(clickMethod: .push, sensitivity: 1)))
     low.feed(pointing, 20)
     high.feed(pointing, 20)
     low.feed(Demo.pose(at: center, scale: 1.12), 6)

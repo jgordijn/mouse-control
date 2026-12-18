@@ -52,23 +52,25 @@ package struct Practice: Sendable {
 package enum Demo {
     package static let duration = 10.0
 
-    package static func hand(at time: Double) -> Hand? {
+    package static func hand(at time: Double, clickMethod: GestureSettings.ClickMethod = .middleTap) -> Hand? {
         guard time < duration else { return nil }
         func transition(_ start: Double, _ end: Double) -> Double {
             let t = min(1, max(0, (time - start) / (end - start)))
             return t * t * (3 - 2 * t)
         }
         let open = 1 - transition(0.9, 1.15) + transition(8.7, 9.1)
-        let move = transition(1.55, 2.45)
-        let push = transition(2.95, 3.24) - transition(3.55, 3.9)
+        let move = transition(1.35, 1.92)
+        let fine = transition(1.92, 2.52)
+        let click = transition(2.95, 3.24) - transition(3.55, 3.9)
         let raise = transition(4.35, 5.2)
         let pinch = transition(5.8, 6.12) - transition(8.15, 8.42)
         let slide = transition(6.45, 7.85)
-        // A small lateral shift begins just before the push becomes detectable.
+        // A small lateral shift begins just before contact becomes detectable.
         let drift = transition(2.90, 3.02) - transition(3.75, 3.98)
-        let target = CGPoint(x: 0.57 - 0.295 * move + 0.46 * slide + 0.013 * drift,
+        let target = CGPoint(x: 0.57 - 0.274 * move - 0.056 * fine + 0.46 * slide + 0.013 * drift,
                              y: 0.41 + 0.14 * move - 0.21 * raise - 0.065 * sin(slide * .pi) + 0.01 * drift)
-        return pose(at: target, open: open, pinch: pinch, push: push)
+        return pose(at: target, open: open, pinch: pinch,
+                    push: clickMethod == .push ? click : 0, tap: clickMethod == .middleTap ? click : 0)
     }
 
     package static func partialHand(at time: Double) -> Hand? {
@@ -81,7 +83,7 @@ package enum Demo {
     }
 
     package static func pose(at target: CGPoint, open: Double = 0, pinch: Double = 0,
-                             push: Double = 0, scale: Double = 1, aspect: Double = 16.0 / 9.0) -> Hand {
+                             push: Double = 0, tap: Double = 0, scale: Double = 1, aspect: Double = 16.0 / 9.0) -> Hand {
         let region = GestureSettings().region
         let base = CGPoint(x: region.minX + target.x * region.width,
                            y: region.minY + target.y * region.height + 0.1692)
@@ -107,6 +109,14 @@ package enum Demo {
             joints[chain[2]] = point(x + open * spread * 0.4, y - 0.21 - open * 0.20)
             joints[chain[3]] = point(x + 0.035 + open * spread * 0.7, y - 0.035 + open * end * 0.70)
             joints[chain[4]] = point(x + open * spread, y + 0.16 + open * (end - y - 0.16))
+        }
+        if tap > 0 {
+            joints[.thumbMP] = point(-0.28 + tap * 0.07, 0.40 - tap * 0.10)
+            joints[.thumbIP] = point(-0.46 + tap * 0.30, 0.13 - tap * 0.11)
+            joints[.thumbTip] = point(-0.56 + tap * 0.54, -0.11 - tap * 0.08)
+            joints[.middlePIP] = point(0.26 - tap * 0.04, -0.25 - tap * 0.16)
+            joints[.middleDIP] = point(0.295 - tap * 0.17, -0.075 - tap * 0.23)
+            joints[.middleTip] = point(0.26 - tap * 0.24, 0.12 - tap * 0.31)
         }
         return Hand(points: joints, aspect: aspect)
     }

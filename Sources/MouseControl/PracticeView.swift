@@ -116,8 +116,14 @@ struct PracticeView: View {
         let text = if done { "Gelukt! Je hebt geklikt en gesleept." }
             else if practice.grabbed { "Laat in het kader los." }
             else if practice.clicks > 0 { "Pak de bovenbalk met duim en wijsvinger." }
+            else if model.needsSeparation { "Houd je duim los van je middelvinger en wijs." }
             else if model.targetLocked, let cursor = practice.cursor, practice.frame.contains(cursor),
-                    cursor.y >= practice.frame.minY + Practice.bar { "Klikpunt vast. Duw nu kort naar voren." }
+                    cursor.y >= practice.frame.minY + Practice.bar {
+                model.settings.clickMethod == .middleTap
+                    ? "Klikpunt vast. Tik met je duim tegen je middelvinger."
+                    : "Klikpunt vast. Duw nu kort naar voren."
+            }
+            else if model.fineMovement { "Beweeg langzaam voor kleine stapjes." }
             else { "Wijs naar het venster en houd je vinger even stil." }
         return HStack(spacing: 10) {
             Image(systemName: done ? "checkmark.circle.fill" : (practice.clicks == 0 ? "1.circle.fill" : "2.circle.fill"))

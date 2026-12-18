@@ -6,7 +6,7 @@ import Testing
 private let target = CGPoint(x: 0.38, y: 0.42)
 
 private struct Trial {
-    var engine = GestureEngine()
+    var engine = GestureEngine(settings: .init(clickMethod: .push))
     let fps: Int
     var tick = 0
     var events = [PointerEvent]()
@@ -67,7 +67,7 @@ func movementJustBeforeAndDuringPushCannotMoveClick(fps: Int) throws {
 }
 
 @Test func correctionAfterRestCanReachANearbyTarget() {
-    var trial = Trial(fps: 30)
+    var trial = Trial(engine: GestureEngine(settings: .init(clickMethod: .push, fineSpeed: 1)), fps: 30)
     trial.point(at: target, seconds: 0.55)
     let corrected = CGPoint(x: target.x + 0.013, y: target.y)
     trial.point(at: corrected, seconds: 0.55)
