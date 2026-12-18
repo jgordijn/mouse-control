@@ -64,9 +64,20 @@ package enum Demo {
         let raise = transition(4.35, 5.2)
         let pinch = transition(5.8, 6.12) - transition(8.15, 8.42)
         let slide = transition(6.45, 7.85)
-        let target = CGPoint(x: 0.57 - 0.295 * move + 0.46 * slide,
-                             y: 0.41 + 0.14 * move - 0.21 * raise - 0.065 * sin(slide * .pi))
+        // A small lateral shift begins just before the push becomes detectable.
+        let drift = transition(2.90, 3.02) - transition(3.75, 3.98)
+        let target = CGPoint(x: 0.57 - 0.295 * move + 0.46 * slide + 0.013 * drift,
+                             y: 0.41 + 0.14 * move - 0.21 * raise - 0.065 * sin(slide * .pi) + 0.01 * drift)
         return pose(at: target, open: open, pinch: pinch, push: push)
+    }
+
+    package static func partialHand(at time: Double) -> Hand? {
+        let local = (2.1...4.3).contains(time) ? time - 2.1 : time - 6.0
+        guard (0...2.2).contains(local) else { return nil }
+        let inset = min(1, local * 2.5, (2.2 - local) * 2.5)
+        var partial = pose(at: CGPoint(x: 1.15 - inset * 0.23, y: 0.42), open: 1)
+        partial.points = partial.points.filter { $0.value.x < 0.795 && $0.key != .wrist }
+        return partial.points.isEmpty ? nil : partial
     }
 
     package static func pose(at target: CGPoint, open: Double = 0, pinch: Double = 0,

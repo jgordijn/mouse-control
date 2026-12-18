@@ -1,23 +1,23 @@
 import AppKit
 import AVFoundation
-import ApplicationServices
 import HandControl
 import Observation
 
 @MainActor @Observable
 final class Controller {
     enum Source { case off, starting, live, demo, finished }
-    enum Help { case camera, accessibility }
     struct Notice: Identifiable {
         let id = UUID()
         let title: String
         let text: String
-        var help: Help?
+        var cameraSettings = false
     }
 
     private(set) var source = Source.off
     private(set) var phase = Phase.absent
-    private(set) var multipleHands = false
+    private var handCount = 0
+    private(set) var demoOtherHand: Hand?
+    private(set) var targetLocked = false
     private(set) var hand: Hand?
     private(set) var preview: CGImage?
     private(set) var practice = Practice()
@@ -27,8 +27,10 @@ final class Controller {
     private(set) var mouse: Mouse?
     var deviceID = ""
     var notice: Notice?
+    var showingMouseSetup = false
 
     var controlsMac: Bool { mouse != nil }
+    var ignoringOtherHand: Bool { hand != nil && handCount > 1 }
     var demoActive: Bool { source == .demo || source == .finished }
     var cameraActive: Bool { source == .live || source == .starting }
     var cameraName: String { devices.first { $0.id == deviceID }?.name ?? "Kies camera" }
@@ -36,6 +38,7 @@ final class Controller {
     private let camera = Camera()
     private let shortcut = StopShortcut()
     private var engine: GestureEngine
+    private var tracker = HandTracker()
     private var generation = 0
     private var lastFrame = 0.0
     private var timer: Timer?
@@ -82,7 +85,7 @@ final class Controller {
                 self.stop()
                 self.notice = Notice(title: "Geef toegang tot de camera",
                     text: "Schakel Mouse Control in bij Privacy en beveiliging → Camera. Start daarna de camera opnieuw.",
-                    help: .camera)
+                    cameraSettings: true)
                 return
             }
             self.reloadDevices()
@@ -113,18 +116,13 @@ final class Controller {
         lastFrame = frame.time
         source = .live
         preview = frame.preview
-        hand = frame.hand
-        multipleHands = frame.multiple
-        if frame.multiple {
-            resetTracking()
-            return
-        }
+        selectHand(frame.hands, at: frame.time)
         if controlsMac {
             if now - lastTrustCheck > 0.5 {
                 lastTrustCheck = now
-                guard Self.allowed else {
+                guard MouseAccess.allowed else {
                     endControl()
-                    explainAccess()
+                    showingMouseSetup = true
                     return
                 }
             }
@@ -144,6 +142,11 @@ final class Controller {
         route(output)
     }
 
+    private func selectHand(_ hands: [Hand], at time: Double) {
+        hand = tracker.select(hands, at: time)
+        handCount = hands.count
+    }
+
     private func checkStream() {
         guard cameraActive else { return }
         let delay = uptime - lastFrame
@@ -152,7 +155,8 @@ final class Controller {
             resetTracking()
             preview = nil
             hand = nil
-            multipleHands = false
+            tracker = HandTracker()
+            handCount = 0
         }
         if delay > (source == .starting ? 8 : 2.5) {
             stop()
@@ -160,13 +164,10 @@ final class Controller {
         }
     }
 
-    private static var allowed: Bool { AXIsProcessTrusted() && CGPreflightPostEventAccess() }
-
     func enableControl() {
-        guard source == .live, uptime - lastFrame < 0.25, !controlsMac else { return }
-        guard Self.allowed else {
-            _ = CGRequestPostEventAccess()
-            explainAccess()
+        guard !controlsMac, source != .demo, source != .starting else { return }
+        guard MouseAccess.allowed, source == .live, uptime - lastFrame < 0.25 else {
+            showingMouseSetup = true
             return
         }
         guard shortcut.register() else {
@@ -178,15 +179,8 @@ final class Controller {
         awaitingRest = true
     }
 
-    private func explainAccess() {
-        notice = Notice(title: "Geef toestemming voor muisbediening",
-            text: "Schakel Mouse Control in bij Privacy en beveiliging → Toegankelijkheid. Kies daarna opnieuw ‘Mac bedienen’.",
-            help: .accessibility)
-    }
-
-    func openSettings(_ help: Help) {
-        let pane = help == .camera ? "Camera" : "Accessibility"
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)") {
+    func openCameraSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Camera") {
             NSWorkspace.shared.open(url)
         }
     }
@@ -210,13 +204,16 @@ final class Controller {
         source = .off
         hand = nil
         preview = nil
-        multipleHands = false
+        tracker = HandTracker()
+        handCount = 0
+        demoOtherHand = nil
         engine = GestureEngine(settings: settings)
     }
 
     private func route(_ output: GestureOutput) {
         phase = output.phase
         progress = output.pushProgress
+        targetLocked = output.targetLocked
         for event in output.events {
             if let mouse, source == .live {
                 if !mouse.receive(event) { endControl(); return }
@@ -248,7 +245,8 @@ final class Controller {
     private func advanceDemo() {
         guard source == .demo else { return }
         let time = Double(demoIndex) / 30
-        hand = Demo.hand(at: time)
+        demoOtherHand = Demo.partialHand(at: time)
+        selectHand([demoOtherHand, Demo.hand(at: time)].compactMap { $0 }, at: time)
         route(engine.step(hand, at: time))
         demoIndex += 1
         if time >= Demo.duration {
@@ -269,7 +267,11 @@ final class Controller {
 
     var feedback: String {
         if awaitingRest { return "Open eerst je hand" }
-        if multipleHands { return "Laat één hand zien" }
+        if hand == nil, handCount > 0 {
+            if tracker.waitingForRest { return "Open je hand en wijs opnieuw" }
+            if tracker.hasActiveHand { return "Laat je wijshand zien" }
+            return "Houd je hand en pols in beeld"
+        }
         switch source {
         case .off: return "Camera uit"
         case .starting: return "Camera start…"
@@ -280,7 +282,7 @@ final class Controller {
         case .absent: return "Geen hand in beeld"
         case .resting: return "Hand in rust"
         case .aiming: return "Wijs even stil"
-        case .pointing: return "Aanwijzen"
+        case .pointing: return targetLocked ? "Klikpunt vast" : "Aanwijzen"
         case .pushing: return "Duwen"
         case .clicked: return "Geklikt"
         case .gripping: return "Knijpen"

@@ -25,18 +25,34 @@ import Testing
 }
 
 @Test @MainActor func demoThroughQuartz() {
-    var received: [CGEventType] = []
-    let mouse = Mouse(send: { received.append($0.type) })
+    var events = [CGEvent]()
+    let mouse = Mouse(display: { CGRect(x: 0, y: 0, width: 2056, height: 1329) },
+                      send: { events.append($0) })
     var engine = GestureEngine()
+    var tracker = HandTracker()
+    var target: CGPoint?
     for i in 0...300 {
         let time = Double(i) / 30
-        for event in engine.step(Demo.hand(at: time), at: time).events {
+        let hands = [Demo.partialHand(at: time), Demo.hand(at: time)].compactMap { $0 }
+        let frame = engine.step(tracker.select(hands, at: time), at: time)
+        for event in frame.events {
             #expect(mouse.receive(event))
         }
+        if i == 85 {
+            #expect(frame.targetLocked)
+            target = events.last?.location
+        }
+        if (86...119).contains(i) {
+            #expect(events.last?.location == target)
+        }
     }
+    let received = events.map(\.type)
     #expect(received.first == .mouseMoved)
     #expect(received.contains(.leftMouseDragged))
     #expect(received.filter { $0 == .leftMouseDown || $0 == .leftMouseUp }
         == [.leftMouseDown, .leftMouseUp, .leftMouseDown, .leftMouseUp])
+    #expect(target != nil)
+    #expect(events.first { $0.type == .leftMouseDown }?.location == target)
+    #expect(events.first { $0.type == .leftMouseUp }?.location == target)
     #expect(!mouse.isDown)
 }

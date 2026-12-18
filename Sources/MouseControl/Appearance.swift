@@ -74,7 +74,7 @@ struct Gestures: View {
         VStack(spacing: 3) {
             row("hand.raised.fill", "Rust", "Open je hand.", phase == .resting)
             row("hand.point.up.fill", "Aanwijzen", "Strek alleen je wijsvinger.", [.aiming, .pointing].contains(phase))
-            row("hand.tap.fill", "Klikken", "Duw naar de camera en terug.", [.pushing, .clicked].contains(phase))
+            row("hand.tap.fill", "Klikken", "Wijs stil. Duw kort en trek terug.", [.pushing, .clicked].contains(phase))
             row("hand.pinch.fill", "Slepen", "Knijp, beweeg en laat los.", [.gripping, .dragging].contains(phase))
         }
         .padding(9)

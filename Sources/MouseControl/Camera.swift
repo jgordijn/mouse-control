@@ -20,8 +20,7 @@ struct CameraChoice: Identifiable, Hashable, Sendable {
 struct CameraFrame: Sendable {
     let time: Double
     let preview: CGImage?
-    let hand: Hand?
-    let multiple: Bool
+    let hands: [Hand]
 }
 
 enum CameraResult: Sendable {
@@ -42,19 +41,24 @@ final class HandDetector {
         .littleMCP: .littleMCP, .littlePIP: .littlePIP, .littleDIP: .littleDIP, .littleTip: .littleTip,
     ]
 
-    func detect(_ buffer: CVPixelBuffer) throws -> (hand: Hand?, multiple: Bool) {
+    func detect(_ buffer: CVPixelBuffer) throws -> [Hand] {
         try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([request])
-        guard let results = request.results, let first = results.first else { return (nil, false) }
-        guard results.count == 1 else { return (nil, true) }
-        let raw = try first.recognizedPoints(.all)
-        var points: [Hand.Joint: CGPoint] = [:]
-        for (joint, name) in Self.joints {
-            guard let p = raw[name], p.confidence >= 0.30 else { continue }
-            // Camera buffers are unmirrored. Vision has its origin at the bottom left.
-            points[joint] = CGPoint(x: 1 - p.location.x, y: 1 - p.location.y)
-        }
         let aspect = Double(CVPixelBufferGetWidth(buffer)) / Double(CVPixelBufferGetHeight(buffer))
-        return (Hand(points: points, aspect: aspect), false)
+        return (request.results ?? []).compactMap { observation in
+            guard let raw = try? observation.recognizedPoints(.all) else { return nil }
+            var points: [Hand.Joint: CGPoint] = [:]
+            for (joint, name) in Self.joints {
+                guard let p = raw[name], p.confidence >= 0.30 else { continue }
+                // Camera buffers are unmirrored. Vision has its origin at the bottom left.
+                points[joint] = CGPoint(x: 1 - p.location.x, y: 1 - p.location.y)
+            }
+            let side: Hand.Side = switch observation.chirality {
+            case .left: .left
+            case .right: .right
+            default: .unknown
+            }
+            return Hand(points: points, aspect: aspect, side: side)
+        }
     }
 }
 
@@ -123,15 +127,14 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
         lastTime = time
         autoreleasepool {
             do {
-                let observation = try detector.detect(buffer)
+                let hands = try detector.detect(buffer)
                 // Bound memory use when AppKit is busy. Drop frames instead of queuing stale gestures.
                 guard delivery.wait(timeout: .now()) == .success else { return }
                 let input = CIImage(cvPixelBuffer: buffer)
                 let factor = min(1, 640 / input.extent.width)
                 let image = input.transformed(by: CGAffineTransform(scaleX: factor, y: factor))
                 let preview = context.createCGImage(image, from: image.extent)
-                let frame = CameraFrame(time: time, preview: preview, hand: observation.hand,
-                                        multiple: observation.multiple)
+                let frame = CameraFrame(time: time, preview: preview, hands: hands)
                 DispatchQueue.main.async { [delivery] in
                     defer { delivery.signal() }
                     handler(.frame(frame))

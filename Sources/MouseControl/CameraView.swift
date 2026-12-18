@@ -26,6 +26,12 @@ struct CameraView: View {
                         .offset(x: (area.midX - 0.5) * width, y: (area.midY - 0.5) * height)
                         .shadow(color: .black.opacity(0.5), radius: 2)
                 }
+                if let partial = model.demoOtherHand {
+                    Skeleton(hand: partial, live: false)
+                        .frame(width: width, height: height)
+                        .scaleEffect(1.65)
+                        .opacity(0.32)
+                }
                 if let hand = model.hand {
                     Skeleton(hand: hand, live: model.source == .live)
                         .frame(width: width, height: height)
@@ -34,6 +40,15 @@ struct CameraView: View {
                     placeholder
                 }
                 VStack {
+                    if model.ignoringOtherHand {
+                        HStack {
+                            Spacer()
+                            Text("Tweede hand genegeerd")
+                                .font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
+                                .padding(.horizontal, 10).frame(height: 23)
+                                .background(Color.ink.opacity(0.82), in: Capsule())
+                        }
+                    }
                     Spacer()
                     HStack { TrackingBadge(model: model); Spacer() }
                 }.padding(12)

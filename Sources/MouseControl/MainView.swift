@@ -33,10 +33,11 @@ struct MainView: View {
         .foregroundStyle(Color.ink)
         .tint(Color.teal)
         .preferredColorScheme(.light)
+        .sheet(isPresented: $model.showingMouseSetup) { MouseSetup(model: model) }
         .alert(item: $model.notice) { notice in
-            if let help = notice.help {
+            if notice.cameraSettings {
                 Alert(title: Text(notice.title), message: Text(notice.text),
-                      primaryButton: .default(Text("Open instellingen")) { model.openSettings(help) },
+                      primaryButton: .default(Text("Open instellingen")) { model.openCameraSettings() },
                       secondaryButton: .cancel(Text("Sluit")))
             } else {
                 Alert(title: Text(notice.title), message: Text(notice.text),
@@ -62,8 +63,8 @@ struct MainView: View {
             HStack(spacing: 2) {
                 mode("Oefenen", symbol: "macwindow", selected: !model.controlsMac, action: model.endControl)
                 mode("Mac bedienen", symbol: "cursorarrow", selected: model.controlsMac, action: model.enableControl)
-                    .disabled(model.source != .live)
-                    .help(model.source == .live ? "Bedien de cursor op het hoofdscherm" : "Start eerst de camera")
+                    .disabled(model.source == .demo || model.source == .starting)
+                    .help(model.source == .live ? "Bedien de cursor op het hoofdscherm" : "Stel de muisbediening in")
             }
             .padding(4).background(Color(hex: 0xE5EBE7), in: RoundedRectangle(cornerRadius: 13))
             Button { tuning.toggle() } label: {
@@ -169,7 +170,7 @@ private struct TuningView: View {
             Text("Gevoeligheid").font(.headline)
             slider("Klikken", low: "Stevige duw", high: "Lichte duw", key: \.sensitivity)
             slider("Cursor", low: "Grote beweging", high: "Kleine beweging", key: \.range)
-            Text("Houd je pols in beeld. Wijs even stil en duw kort naar de camera. Houd je duim los van je wijsvinger.")
+            Text("Houd je pols in beeld. Wacht op ‘Klikpunt vast’ en duw kort naar de camera. Houd je duim los van je wijsvinger.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button("Herstel standaardwaarden") { model.configure(GestureSettings()) }
         }

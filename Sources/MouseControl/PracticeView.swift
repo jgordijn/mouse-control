@@ -116,7 +116,9 @@ struct PracticeView: View {
         let text = if done { "Gelukt! Je hebt geklikt en gesleept." }
             else if practice.grabbed { "Laat in het kader los." }
             else if practice.clicks > 0 { "Pak de bovenbalk met duim en wijsvinger." }
-            else { "Wijs naar het venster en duw kort naar voren." }
+            else if model.targetLocked, let cursor = practice.cursor, practice.frame.contains(cursor),
+                    cursor.y >= practice.frame.minY + Practice.bar { "Klikpunt vast. Duw nu kort naar voren." }
+            else { "Wijs naar het venster en houd je vinger even stil." }
         return HStack(spacing: 10) {
             Image(systemName: done ? "checkmark.circle.fill" : (practice.clicks == 0 ? "1.circle.fill" : "2.circle.fill"))
                 .font(.system(size: 20)).foregroundStyle(Color.mint)
@@ -127,6 +129,11 @@ struct PracticeView: View {
 
     private var cursor: some View {
         ZStack {
+            if model.targetLocked {
+                Circle().stroke(Color.teal, lineWidth: 2)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().stroke(.white.opacity(0.92), lineWidth: 4))
+            }
             if model.progress > 0 {
                 Circle().trim(from: 0, to: model.progress).stroke(Color.amber, lineWidth: 3)
                     .rotationEffect(.degrees(-90)).frame(width: 42, height: 42)

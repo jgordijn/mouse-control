@@ -4,6 +4,8 @@ import Foundation
 /// Coordinates are mirrored like a selfie, with the origin at the top left.
 /// Distances use the image height as a unit so that camera aspect ratio does not change the gesture.
 package struct Hand: Sendable {
+    package enum Side: Sendable { case unknown, left, right }
+
     package enum Joint: CaseIterable, Sendable {
         case wrist, thumbCMC, thumbMP, thumbIP, thumbTip
         case indexMCP, indexPIP, indexDIP, indexTip
@@ -23,10 +25,12 @@ package struct Hand: Sendable {
 
     package var points: [Joint: CGPoint]
     package let aspect: Double
+    package let side: Side
 
-    package init(points: [Joint: CGPoint], aspect: Double) {
+    package init(points: [Joint: CGPoint], aspect: Double, side: Side = .unknown) {
         self.points = points
         self.aspect = aspect
+        self.side = side
     }
 
     func metric(_ key: Joint) -> CGPoint? {

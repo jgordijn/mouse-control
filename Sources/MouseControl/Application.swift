@@ -1,6 +1,5 @@
 import AppKit
 import AVFoundation
-import ApplicationServices
 import HandControl
 import SwiftUI
 
@@ -8,6 +7,12 @@ import SwiftUI
 struct MouseControlApp {
     static func main() {
         let app = NSApplication.shared
+        if CommandLine.arguments.contains("--check-access") {
+            print("Camera authorized: \(AVCaptureDevice.authorizationStatus(for: .video) == .authorized)")
+            print("Mouse events authorized: \(MouseAccess.allowed)")
+            print("Privacy panel: \(MouseAccess.Panel().name(dutch: false))")
+            return
+        }
         if CommandLine.arguments.contains("--check-camera") {
             let probe = CameraProbe()
             probe.run()
@@ -97,7 +102,7 @@ private final class CameraProbe {
 
     func run() {
         let allowed = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
-        print("Camera authorized: \(allowed), mouse access: \(AXIsProcessTrusted() && CGPreflightPostEventAccess())")
+        print("Camera authorized: \(allowed), mouse access: \(MouseAccess.allowed)")
         guard allowed, let device = CameraChoice.available().first else { exit(2) }
         print("Input: \(device.name)")
         camera.start(deviceID: device.id) { [self] result in

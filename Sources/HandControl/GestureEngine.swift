@@ -20,6 +20,7 @@ package struct GestureOutput: Sendable {
     package let phase: Phase
     package let events: [PointerEvent]
     package let pushProgress: Double
+    package let targetLocked: Bool
 }
 
 package struct GestureSettings: Equatable, Sendable {
@@ -48,7 +49,8 @@ package struct GestureEngine {
     private struct Aim {
         let pose: Pose
         let start: Double
-        var position: CGPoint
+        var locked = false
+        var correctionSince: Double?
     }
 
     private struct Hold {
@@ -64,8 +66,10 @@ package struct GestureEngine {
     private var pointer: CGPoint?
     private var aim: Aim?
     private var pushStart: Double?
+    private var lastPush: Double?
     private var pushConfirmed: Double?
     private var clickedAt: Double?
+    private var returnedAt: Double?
     private var pinchStart: Double?
     private var hold: Hold?
     private var openingSince: Double?
@@ -76,7 +80,8 @@ package struct GestureEngine {
     private func output(_ phase: Phase, _ event: PointerEvent.Kind? = nil, progress: Double = 0) -> GestureOutput {
         let events: [PointerEvent]
         if let event, let pointer { events = [PointerEvent(event, pointer)] } else { events = [] }
-        return GestureOutput(phase: phase, events: events, pushProgress: min(1, max(0, progress)))
+        return GestureOutput(phase: phase, events: events, pushProgress: min(1, max(0, progress)),
+                             targetLocked: aim?.locked == true && [.pointing, .pushing, .clicked].contains(phase))
     }
 
     @discardableResult
@@ -94,12 +99,18 @@ package struct GestureEngine {
         lastTime = time
 
         guard let hand, let pose = Pose(hand) else {
-            // Vision can lose a fingertip for one frame when the fingers overlap.
-            if hold != nil, let lastSeen, time - lastSeen < 0.14 { return output(.dragging) }
-            if hand != nil, pointer != nil, let lastSeen, time - lastSeen < 0.085 {
+            // Vision sometimes drops one joint as a second hand enters the frame.
+            // Keep the last target, but never count a gap towards confirming an action.
+            if hold != nil, let lastSeen, time - lastSeen < 0.14 {
+                openingSince = nil
+                return output(.dragging)
+            }
+            if pointer != nil, let lastSeen, time - lastSeen < 0.085 {
                 pinchStart = nil
-                clearPush()
-                return output(.pointing)
+                pushConfirmed = nil
+                returnedAt = nil
+                aim?.correctionSince = nil
+                return output(clickedAt == nil ? .pointing : .clicked)
             }
             return reset(idle)
         }
@@ -129,7 +140,7 @@ package struct GestureEngine {
             guard time - (pointingSince ?? time) >= 0.12 else { return output(.aiming) }
             let start = settings.map(pose.tip)
             pointer = start
-            aim = Aim(pose: pose, start: time, position: start)
+            aim = Aim(pose: pose, start: time)
             lastPoint = time
             return output(.pointing, .move)
         }
@@ -140,12 +151,18 @@ package struct GestureEngine {
         if let clickedAt, let aim {
             let returned = pose.pointing && pose.scale < aim.pose.scale * 1.07
                 && pose.reach > aim.pose.reach * 0.88
-            if time - clickedAt < 0.30 || !returned {
+            if !returned { returnedAt = nil }
+            else if returnedAt == nil { returnedAt = time }
+            // Wait for the return stroke to settle before following the fingertip again.
+            if time - clickedAt < 0.30 || time - (returnedAt ?? time) < 0.11 {
                 if time - clickedAt > 1.3 { return reset(.resting) }
                 return output(.clicked, progress: 1)
             }
             self.clickedAt = nil
-            self.aim = nil
+            returnedAt = nil
+            // The finger can still be moving sideways at the end of the return.
+            // Keep the click point until the same motion rules as before the push release it.
+            self.aim = Aim(pose: pose, start: time, locked: true)
             clearPush()
         }
 
@@ -170,17 +187,26 @@ package struct GestureEngine {
         }
         pinchStart = nil
 
+        let target = settings.map(pose.tip)
+        let distance = target.distance(to: cursor)
+        // The last position actually sent to the mouse becomes the click point. Do not
+        // follow a small initial sideways motion while waiting for evidence of depth.
+        if let reference = aim, !reference.locked, time - reference.start >= 0.14,
+           pose.tipDistance(to: reference.pose) < 0.065, distance < 0.005 {
+            aim?.locked = true
+        }
         if let started = pushStart, time - started > 0.52 {
             // A slow change of posture is a new reference distance, not a click.
             aim = nil
         }
-        if let aim, time - aim.start >= 0.14, let push = push(pose, from: aim.pose) {
+        if let reference = aim, reference.locked, let push = push(pose, from: reference.pose) {
             if pushStart == nil { pushStart = time }
+            lastPush = time
+            aim?.correctionSince = nil
             if push >= 1 {
                 if pushConfirmed == nil { pushConfirmed = time }
                 if time - (pushConfirmed ?? time) >= 0.025 {
                     clickedAt = time
-                    pointer = aim.position
                     return output(.clicked, .click, progress: 1)
                 }
             } else {
@@ -188,21 +214,32 @@ package struct GestureEngine {
             }
             return output(.pushing, progress: push)
         }
+        if aim?.locked == true, let lastPush, time - lastPush < 0.105, distance < 0.055 {
+            // An intermittent depth estimate must neither confirm a click nor move its target.
+            pushConfirmed = nil
+            return output(.pushing)
+        }
         clearPush()
         guard pose.pointing else { return reset(.resting) }
         lastPoint = time
-        if let aim, time - aim.start >= 0.14, pose.tipDistance(to: aim.pose) < 0.024,
-           cursor.distance(to: settings.map(aim.pose.tip)) < 0.006 {
-            return output(.pointing)
+        if aim?.locked == true {
+            if distance <= 0.005 {
+                aim?.correctionSince = nil
+                return output(.pointing)
+            }
+            if distance < 0.028 {
+                if aim?.correctionSince == nil { aim?.correctionSince = time }
+                if time - (aim?.correctionSince ?? time) < 0.105 { return output(.pointing) }
+            }
+            // A deliberate correction or a larger movement releases the stationary target.
+            aim = nil
         }
-        let result = follow(settings.map(pose.tip), dt: dt, dragging: false)
-        if let aim, pose.tipDistance(to: aim.pose) < 0.13,
-           abs(pose.scale / aim.pose.scale - 1) < 0.065, abs(pose.reach / aim.pose.reach - 1) < 0.12 {
-            self.aim?.position = pointer ?? cursor
-        } else {
-            aim = Aim(pose: pose, start: time, position: pointer ?? cursor)
+        if let aim, pose.tipDistance(to: aim.pose) >= 0.065
+            || abs(pose.scale / aim.pose.scale - 1) >= 0.065 || abs(pose.reach / aim.pose.reach - 1) >= 0.12 {
+            self.aim = nil
         }
-        return result
+        if aim == nil { aim = Aim(pose: pose, start: time) }
+        return follow(target, dt: dt, dragging: false)
     }
 
     /// Two monocular cues: a straight index finger foreshortens, or the whole hand gets closer.
@@ -228,6 +265,7 @@ package struct GestureEngine {
 
     private mutating func clearPush() {
         pushStart = nil
+        lastPush = nil
         pushConfirmed = nil
     }
 
