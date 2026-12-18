@@ -6,7 +6,7 @@ Bedien de cursor op het hoofdscherm van je Mac met één hand. De app start met 
 
 ## Eerste keer
 
-1. Open **Mouse Control** in je map **Programma’s**. Kies **Speel demo** om de gebaren zonder camera te bekijken.
+1. Open **Mouse Control** in de map **Programma’s** van je thuismap (`~/Applications`). Kies **Speel demo** om de gebaren zonder camera te bekijken.
 2. Kies je camera linksonder. De app kiest eerst de ingebouwde camera als die beschikbaar is.
 3. Kies **Start camera** en geef macOS toestemming voor de camera.
 4. Houd je hand en pols in beeld. Strek alleen je wijsvinger. Houd je duim los van je andere vingers. Beweeg je vingertop binnen het gestippelde kader.
@@ -23,7 +23,9 @@ Je kunt **Mac bedienen** ook kiezen als de camera uitstaat. Kies **Open instelli
 Op **macOS 27.3** toont **Accessibility** alleen apps met een speciale status. Zo vind je Mouse Control op een Mac met Engelse menu’s.
 
 1. Ga naar **System Settings → Privacy & Security → System & App Protection Override**. In het Nederlands heet dit **Opheffing systeem- en appbeveiliging**.
-2. Klik op **+**. Kies **Mouse Control** onder **Recently Requested**. Staat de app al in de lijst, kies hem dan daar.
+2. Staat **Mouse Control** al in de lijst, kies de app dan daar. Klik anders op **+**.
+   - Verschijnt **Recently Requested**, kies dan **Mouse Control** onder dat kopje.
+   - Verschijnt het venster **Open**, kies dan in de zijbalk je thuismap (het huisje met je gebruikersnaam). Open daarin **Applications**. Selecteer **Mouse Control** en klik op **Add**. De app staat in `~/Applications`. De map **Applications** bovenaan de zijbalk is een andere map.
 3. Kies zelf welke toegang je wilt geven. Met **Choose Apps** beperk je de toegang tot de gekozen apps. De systeemcursor kan dan geblokkeerd blijven. **Override System Protections** geeft de app volledige controle over je Mac en toegang tot je gegevens. De vijf bevestigingen horen bij die ene machtiging. Geef die alleen als je de app vertrouwt. Lees [de uitleg van Apple](https://support.apple.com/en-us/149699).
 4. Ga terug naar Mouse Control. Als de app de nieuwe toestemming nog niet ziet, kies dan **Herstart en controleer**. De app controleert de toegang opnieuw. Na een herstart blijven de camera en de muisbediening uit.
 5. Zie je **Toestemming voor de systeemcursor is in orde**? Kies dan **Start camera** als de camera uitstaat. Kies daarna **Mac bedienen**. De melding [**Mac actief**](assets/mac-actief.png) bevestigt dat de bediening aanstaat.
