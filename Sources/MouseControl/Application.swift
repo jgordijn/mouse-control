@@ -70,7 +70,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                      NSWorkspace.screensDidSleepNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(stopAll), name: name, object: nil)
         }
-        if CommandLine.arguments.contains("--demo") { model.playDemo() }
+        if AccessRestart.requested {
+            // Present the result of a new preflight. Never resume capture or mouse output.
+            model.showingMouseSetup = true
+        } else if CommandLine.arguments.contains("--demo") {
+            model.playDemo()
+        }
     }
 
     private func setCameraIndicator(_ active: Bool) {
@@ -91,6 +96,26 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     func applicationWillTerminate(_ notification: Notification) { model.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationDidChangeScreenParameters(_ notification: Notification) { model.endControl() }
+}
+
+@MainActor
+enum AccessRestart {
+    private static let argument = "--recheck-access"
+    static var requested: Bool { CommandLine.arguments.contains(argument) }
+
+    static func launch() async -> Bool {
+        let url = Bundle.main.bundleURL
+        guard url.pathExtension == "app" else { return false }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.addsToRecentItems = false
+        configuration.arguments = [argument]
+        // Ask Launch Services to open this exact bundle, even when other builds exist.
+        guard let app = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        else { return false }
+        return app.processIdentifier != ProcessInfo.processInfo.processIdentifier
+            && app.bundleURL?.standardizedFileURL == url.standardizedFileURL && !app.isTerminated
+    }
 }
 
 /// An explicit, read-only smoke test. Never request a permission or save a frame.

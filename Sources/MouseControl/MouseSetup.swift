@@ -6,9 +6,8 @@ struct MouseSetup: View {
     private let panel = MouseAccess.Panel()
     private let dutch = Locale.preferredLanguages.first?.hasPrefix("nl") == true
     @Environment(\.dismiss) private var dismiss
-    @State private var allowed = MouseAccess.allowed
-    @State private var checked = false
-    @State private var openFailed = false
+    @State private var check = MouseAccess.Check(allowed: MouseAccess.allowed, afterRestart: AccessRestart.requested)
+    private var allowed: Bool { check == .ready }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 19) {
@@ -39,51 +38,70 @@ struct MouseSetup: View {
                         if model.cameraActive { model.enableControl() } else { model.startCamera() }
                     }.buttonStyle(ActionStyle(fill: .teal, ink: .white, outlined: false))
                 } else {
-                    Button("Controleer opnieuw") { check() }.buttonStyle(ActionStyle())
+                    Button("Herstart en controleer") { restart() }.buttonStyle(ActionStyle())
                     Button {
                         MouseAccess.request()
-                        check()
-                        if !allowed { openFailed = !NSWorkspace.shared.open(panel.url) }
+                        check.refresh(allowed: MouseAccess.allowed)
+                        if !allowed {
+                            check = NSWorkspace.shared.open(panel.url) ? .waiting : .settingsFailed
+                        }
                     } label: {
                         Label("Open instellingen", systemImage: "arrow.up.right.square")
                     }.buttonStyle(ActionStyle(fill: .teal, ink: .white, outlined: false))
                 }
             }
         }
+        .disabled(check == .restarting)
+        .interactiveDismissDisabled(check == .restarting)
         .font(.system(size: 14))
         .foregroundStyle(Color.ink)
         .padding(26).frame(width: 544)
         .background(Color.paper)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            check()
+            check.refresh(allowed: MouseAccess.allowed)
         }
     }
 
     private var status: String {
-        if allowed { return "Toestemming voor de systeemcursor is in orde." }
-        if openFailed { return "Open Systeeminstellingen zelf en volg de stappen." }
-        if checked { return "macOS staat bediening van de systeemcursor nog niet toe." }
-        return "Geef Mouse Control toestemming om de cursor te bedienen."
+        switch check {
+        case .waiting: "Mouse Control ziet nog geen toestemming voor de systeemcursor."
+        case .ready: "Toestemming voor de systeemcursor is in orde."
+        case .restarting: "Mouse Control start opnieuw en controleert je toestemming."
+        case .stillMissing: "Ook na de herstart ontbreekt toegang tot de systeemcursor."
+        case .restartFailed: "Herstart mislukt. Kies ‘Sluit’, druk op ⌘Q en open de app opnieuw."
+        case .settingsFailed: "Open Systeeminstellingen zelf en volg de stappen."
+        }
     }
 
-    private func check() {
-        allowed = MouseAccess.allowed
-        checked = true
+    private func restart() {
+        guard check.beginRestart(allowed: MouseAccess.allowed) else { return }
+        Task { @MainActor in
+            guard await AccessRestart.launch() else {
+                check = .restartFailed
+                return
+            }
+            model.stop()
+            dismiss()
+            NSApp.terminate(nil)
+        }
     }
 
     @ViewBuilder private var instructions: some View {
         let privacy = dutch ? "Privacy en beveiliging" : "Privacy & Security"
         let recent = dutch ? "Recent aangevraagd" : "Recently Requested"
         let restricted = dutch ? "Kies apps" : "Choose Apps"
-        let global = dutch ? "Negeer systeembeveiligingen" : "Bypass System Protections"
+        let global = dutch ? "Opheffing systeembeveiligingen" : "Override System Protections"
         VStack(alignment: .leading, spacing: 14) {
             step(1, "Open \(privacy) → \(panel.name(dutch: dutch)).")
             if panel == .protectionOverride {
                 step(2, "Kies Mouse Control. Ontbreekt de app? Klik op + en kijk bij ‘\(recent)’.")
-                step(3, "Kies zelf welke toegang je toestaat. Kom daarna terug naar dit venster.")
             } else {
                 step(2, "Schakel Mouse Control in. Gebruik + als de app nog ontbreekt.")
-                step(3, "Kom terug naar dit venster om de toestemming te controleren.")
+            }
+            if check == .stillMissing {
+                step(3, "Kies ‘Sluit’ om te blijven oefenen. Wijzig je de toegang? Kies daarna ‘Herstart en controleer’.")
+            } else {
+                step(3, "Al toestemming gegeven? Kies ‘Herstart en controleer’. De camera gaat uit bij een herstart.")
             }
         }
         .padding(17).frame(maxWidth: .infinity, alignment: .leading)

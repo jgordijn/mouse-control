@@ -10,6 +10,32 @@ package enum MouseAccess {
         if !allowed { _ = CGRequestPostEventAccess() }
     }
 
+    /// The process that requested access can continue to report the old value.
+    /// Only a new positive preflight can move the setup screen to "ready".
+    package enum Check {
+        case waiting, ready, restarting, stillMissing, restartFailed, settingsFailed
+
+        package init(allowed: Bool, afterRestart: Bool = false) {
+            if allowed { self = .ready }
+            else { self = afterRestart ? .stillMissing : .waiting }
+        }
+
+        package mutating func refresh(allowed: Bool) {
+            guard self != .restarting else { return }
+            if allowed { self = .ready }
+            else if self == .ready { self = .waiting }
+        }
+
+        /// Called only from the explicit restart button. A permission change may
+        /// already be visible, in which case there is no reason to stop the camera.
+        package mutating func beginRestart(allowed: Bool) -> Bool {
+            guard self != .restarting else { return false }
+            if allowed { self = .ready; return false }
+            self = .restarting
+            return true
+        }
+    }
+
     package enum Panel {
         case accessibility, deviceControl, protectionOverride
 

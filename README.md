@@ -24,12 +24,15 @@ Op **macOS 27.3** toont **Accessibility** alleen apps met een speciale status. Z
 
 1. Ga naar **System Settings → Privacy & Security → System & App Protection Override**. In het Nederlands heet dit **Opheffing systeem- en appbeveiliging**.
 2. Klik op **+**. Kies **Mouse Control** onder **Recently Requested**. Staat de app al in de lijst, kies hem dan daar.
-3. Kies zelf welke toegang je wilt geven. Met **Choose Apps** beperk je de toegang tot de gekozen apps. De systeemcursor kan dan geblokkeerd blijven. **Bypass System Protections** geeft de app volledige controle over je Mac en toegang tot je gegevens. Geef die toegang alleen als je de app vertrouwt. Lees [de uitleg van Apple](https://support.apple.com/en-us/149699).
-4. Ga terug naar Mouse Control. De app controleert of macOS muisgebeurtenissen toestaat. Gebruik zo nodig **Controleer opnieuw**. Start de camera als die uitstaat. Kies **Mac bedienen** om de bediening aan te zetten.
+3. Kies zelf welke toegang je wilt geven. Met **Choose Apps** beperk je de toegang tot de gekozen apps. De systeemcursor kan dan geblokkeerd blijven. **Override System Protections** geeft de app volledige controle over je Mac en toegang tot je gegevens. De vijf bevestigingen horen bij die ene machtiging. Geef die alleen als je de app vertrouwt. Lees [de uitleg van Apple](https://support.apple.com/en-us/149699).
+4. Ga terug naar Mouse Control. Als de app de nieuwe toestemming nog niet ziet, kies dan **Herstart en controleer**. De app controleert de toegang opnieuw. Na een herstart blijven de camera en de muisbediening uit.
+5. Zie je **Toestemming voor de systeemcursor is in orde**? Kies dan **Start camera** als de camera uitstaat. Kies daarna **Mac bedienen**. De melding [**Mac actief**](assets/mac-actief.png) bevestigt dat de bediening aanstaat.
 
 ![De aanvraag van Mouse Control in het menu onder de plusknop](assets/aanvraag.png)
 
 Op macOS 27.0 tot en met 27.2 heet het paneel **Device Control and Data Access**. Op macOS 26 en ouder heet het **Accessibility**. Schakel Mouse Control daar in. Gebruik **+** om de app toe te voegen als die ontbreekt.
+
+**Zie je nog de knop ‘Controleer opnieuw’ in versie 0.2.0?** Een app die al open was toen je de toegang gaf, kan de oude status blijven tonen. Kies **Sluit**, druk op **⌘Q** en open Mouse Control opnieuw. Kies **Mac bedienen** om de toestemming te controleren. Laat je privacyinstellingen tijdens deze controle ongewijzigd.
 
 ## Gebaren
 
